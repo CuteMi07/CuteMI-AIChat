@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { SidebarBackdrop } from '@/components/SidebarBackdrop';
 import { deleteCoreMemory, listCoreMemory, type CoreMemoryItem } from '@/lib/api';
-import { defaultApiBaseUrl, getApiBaseUrl, setApiBaseUrl } from '@/lib/config';
+import { defaultApiBaseUrl, getApiBaseUrl, normalizeApiUrl, setApiBaseUrl } from '@/lib/config';
 import { AppText } from '@/lib/fonts';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
@@ -117,18 +117,19 @@ export default function SettingsScreen() {
   }, []);
 
   const saveUrl = async (url: string) => {
-    setApiUrlState(url);
-    await setApiBaseUrl(url);
+    const normalized = normalizeApiUrl(url);
+    setApiUrlState(normalized);
+    await setApiBaseUrl(normalized);
   };
 
   const testConnection = async () => {
-    const base = (apiUrl.trim() || defaultApiBaseUrl()).replace(/\/$/, '');
+    const base = normalizeApiUrl(apiUrl.trim() || defaultApiBaseUrl());
     try {
       const res = await fetch(`${base}/health`, { method: 'GET' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       Alert.alert(t.connectionOk, base);
     } catch {
-      Alert.alert(t.connectionError, base);
+      Alert.alert(t.connectionError, `${base}\n\n${t.httpHint}`);
     }
   };
 
@@ -198,6 +199,7 @@ export default function SettingsScreen() {
                 onPress={() => Alert.alert(t.savedHint, apiUrl)}
                 style={{ paddingVertical: 18, paddingHorizontal: 22 }}>
                 <AppText className="text-[14px] text-mute">{t.apiKeyHint}</AppText>
+                <AppText className="text-[13px] text-mute mt-2">{t.httpHint}</AppText>
               </Pressable>
             </View>
 
