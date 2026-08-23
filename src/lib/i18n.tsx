@@ -12,7 +12,7 @@ const en = {
   heroAfter: ' today?',
   promptsLeft: (n: number) => `You have ${n} prompts left`,
   modelBy: 'By ChatGpt 5.7',
-  placeholder: 'Ask anything..',
+  placeholder: 'Ask anything...',
   newChat: 'New chat',
   history: 'History',
   settings: 'Settings',
@@ -26,6 +26,10 @@ const en = {
   demoUser2: 'Help me design it into a poster',
   posterTitle: 'LOVE IN LESURE - CAT HOMES',
   close: 'Close',
+  back: 'Back',
+  searchHistory: 'Search history',
+  apiUrl: 'API URL',
+  apiKey: 'API Key',
 };
 
 const zh: typeof en = {
@@ -51,6 +55,10 @@ const zh: typeof en = {
   demoUser2: '帮我做成一张海报',
   posterTitle: 'LOVE IN LESURE - CAT HOMES',
   close: '关闭',
+  back: '返回',
+  searchHistory: '搜索历史对话',
+  apiUrl: '填写API地址',
+  apiKey: '填写API密钥',
 };
 
 const dict = { en, zh };

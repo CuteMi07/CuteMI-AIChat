@@ -43,6 +43,9 @@ id_rsa.pub
 .vscode/
 .cursor/
 .idea/
+.venv-resume/
+.tmp-glb-inspect/
+resume-replica/
 
 # typescript
 *.tsbuildinfo

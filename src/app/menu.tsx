@@ -1,77 +1,395 @@
-import { useRouter } from 'expo-router';
-import { Pressable, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, type Href } from 'expo-router';
+import MaskedView from '@react-native-masked-view/masked-view';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import gsap from 'gsap';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
-import { GlassCircleButton } from '@/components/GlassCircleButton';
-import { GradientBackdrop } from '@/components/GradientBackdrop';
+import {
+  BellIcon,
+  ChatHistoryIcon,
+  CloudIcon,
+  CreateIcon,
+  NewChatIcon,
+  SearchIcon,
+  SettingsIcon,
+  SkillIcon,
+} from '@/components/MenuIcons';
+import { SidebarBackdrop } from '@/components/SidebarBackdrop';
 import { AppText } from '@/lib/fonts';
+import { searchHistory } from '@/lib/history';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
 
-function Row({
-  title,
-  hint,
+const agentLogo = require('../assets/brand/agent-logo.png');
+const sidebarCatAvatar = require('../assets/menu/sidebar-cat-avatar.jpg');
+
+const SCRIM_BLUR_MASK = ['transparent', 'rgba(0,0,0,0.3)', 'black'] as const;
+const SCRIM_BLUR_MASK_LOCATIONS = [0, 0.1, 0.22] as const;
+const SCRIM_WHITE = ['rgba(255,255,255,0)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.18)'] as const;
+const SCRIM_WHITE_LOCATIONS = [0, 0.16, 1] as const;
+
+type MenuKey = 'myAgent' | 'skill' | 'create' | 'cloud';
+
+function MenuRow({
+  label,
+  active,
+  icon,
   onPress,
 }: {
-  title: string;
-  hint?: string;
-  onPress?: () => void;
+  label: string;
+  active?: boolean;
+  icon: React.ReactNode;
+  onPress: () => void;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      className="mb-3 flex-row items-center justify-between rounded-2xl bg-white/70 px-4 py-4"
-      style={{ borderWidth: 1, borderColor: 'rgba(255,186,214,0.45)' }}>
-      <View>
-        <AppText className="text-[16px] font-semibold text-ink">{title}</AppText>
-        {hint ? <AppText className="mt-1 text-[12px] text-mute">{hint}</AppText> : null}
+      style={{
+        marginBottom: 10,
+        borderRadius: 12,
+        backgroundColor: active ? '#FFD9D9' : 'transparent',
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+      }}>
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          marginRight: 12,
+          alignItems: 'center',
+          justifyContent: 'center',
+          ...(active
+            ? {
+                borderRadius: 17,
+                backgroundColor: '#FFFFFF',
+              }
+            : null),
+        }}>
+        {icon}
       </View>
-      <AppText className="text-[18px] text-mute">›</AppText>
+      <AppText className="text-[16px] font-semibold text-ink">{label}</AppText>
     </Pressable>
+  );
+}
+
+function SidebarCatAvatar({ size }: { size: number }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        overflow: 'hidden',
+        backgroundColor: '#FFFFFF',
+        borderWidth: 2,
+        borderColor: 'rgba(255,255,255,0.95)',
+      }}>
+      <Image
+        source={sidebarCatAvatar}
+        style={{ width: size, height: size }}
+        resizeMode="cover"
+      />
+    </View>
   );
 }
 
 export default function MenuScreen() {
   const router = useRouter();
-  const { t, lang, setLang } = useI18n();
-  const { padX, headerBtn } = useAppLayout();
+  const { t } = useI18n();
+  const { width } = useWindowDimensions();
+  const { insets, padX } = useAppLayout();
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState<MenuKey>('myAgent');
+  const [slideX, setSlideX] = useState(0);
+  const [scrimOpacity, setScrimOpacity] = useState(0);
+  const closingRef = useRef(false);
+  const slideOffset = useRef({ x: 0, o: 0 });
+
+  const panelW = Math.round(width * 0.8);
+  const history = useMemo(() => searchHistory(query), [query]);
+
+  useEffect(() => {
+    slideOffset.current.x = -width;
+    slideOffset.current.o = 0;
+    setSlideX(-width);
+    setScrimOpacity(0);
+    closingRef.current = false;
+
+    gsap.to(slideOffset.current, {
+      x: 0,
+      o: 1,
+      duration: 0.42,
+      ease: 'power3.out',
+      onUpdate: () => {
+        setSlideX(slideOffset.current.x);
+        setScrimOpacity(slideOffset.current.o);
+      },
+    });
+  }, [panelW, width]);
+
+  const closeMenu = useCallback(
+    (navigate?: () => void) => {
+      if (closingRef.current) return;
+      closingRef.current = true;
+
+      gsap.to(slideOffset.current, {
+        x: -width,
+        o: 0,
+        duration: 0.36,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          setSlideX(slideOffset.current.x);
+          setScrimOpacity(slideOffset.current.o);
+        },
+        onComplete: () => {
+          router.back();
+          if (navigate) {
+            requestAnimationFrame(navigate);
+          }
+        },
+      });
+    },
+    [router, width],
+  );
+
+  const goHome = () => closeMenu();
 
   return (
-    <View className="flex-1">
-      <GradientBackdrop />
-      <SafeAreaView className="flex-1">
-        <View className="flex-row items-center justify-between" style={{ paddingHorizontal: padX }}>
-          <GlassCircleButton
-            size={headerBtn}
-            accessibilityLabel={t.close}
-            onPress={() => router.back()}>
-            <View
-              style={{
-                width: 10,
-                height: 10,
-                borderLeftWidth: 2,
-                borderBottomWidth: 2,
-                borderColor: '#1A1A1A',
-                transform: [{ rotate: '45deg' }, { translateX: 2 }],
-              }}
-            />
-          </GlassCircleButton>
-          <AppText className="text-[17px] font-semibold text-ink">{t.menuTitle}</AppText>
-          <View style={{ width: headerBtn }} />
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: 'transparent' }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          width,
+          height: '100%',
+          transform: [{ translateX: slideX }],
+        }}>
+        <View style={{ width: panelW, height: '100%', overflow: 'hidden' }}>
+          <SidebarBackdrop />
+          <View style={{ flex: 1, paddingTop: insets.top }}>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{
+                  paddingHorizontal: Math.max(padX, 18),
+                  paddingTop: 12,
+                  paddingBottom: 24,
+                  flexGrow: 1,
+                }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 22 }}>
+                  <LinearGradient
+                    colors={['#A2D8FF', '#FFAED4']}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={{
+                      flex: 1,
+                      height: 52,
+                      borderRadius: 26,
+                      padding: 3,
+                    }}>
+                    <View
+                      style={{
+                        flex: 1,
+                        borderRadius: 23,
+                        backgroundColor: 'rgba(255,255,255,0.92)',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingHorizontal: 14,
+                      }}>
+                      <SearchIcon />
+                      <TextInput
+                        value={query}
+                        onChangeText={setQuery}
+                        placeholder={t.searchHistory}
+                        placeholderTextColor="#9A9A9A"
+                        style={{
+                          flex: 1,
+                          marginLeft: 10,
+                          fontSize: 15,
+                          color: '#1A1A1A',
+                          paddingVertical: 0,
+                        }}
+                      />
+                    </View>
+                  </LinearGradient>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => closeMenu(() => router.push('/settings' as Href))}
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: 26,
+                      backgroundColor: '#FFD9D9',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <NewChatIcon size={20} />
+                  </Pressable>
+                </View>
+
+                <MenuRow
+                  label="MyAgent"
+                  active={active === 'myAgent'}
+                  icon={<Image source={agentLogo} style={{ width: 24, height: 24 }} resizeMode="contain" />}
+                  onPress={() => {
+                    setActive('myAgent');
+                    goHome();
+                  }}
+                />
+                <MenuRow
+                  label="Skill"
+                  active={active === 'skill'}
+                  icon={<SkillIcon />}
+                  onPress={() => {
+                    setActive('skill');
+                    goHome();
+                  }}
+                />
+                <MenuRow
+                  label="Create"
+                  active={active === 'create'}
+                  icon={<CreateIcon />}
+                  onPress={() => {
+                    setActive('create');
+                    goHome();
+                  }}
+                />
+                <MenuRow
+                  label="Cloud"
+                  active={active === 'cloud'}
+                  icon={<CloudIcon />}
+                  onPress={() => {
+                    setActive('cloud');
+                    goHome();
+                  }}
+                />
+
+                <View
+                  style={{
+                    height: 1,
+                    backgroundColor: 'rgba(255,255,255,0.65)',
+                    marginVertical: 18,
+                  }}
+                />
+
+                {history.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() =>
+                      closeMenu(() => router.replace(`/chat?q=${encodeURIComponent(item.query)}`))
+                    }
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingHorizontal: 14,
+                      paddingVertical: 10,
+                    }}>
+                    <View
+                      style={{
+                        width: 34,
+                        height: 34,
+                        marginRight: 12,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <ChatHistoryIcon />
+                    </View>
+                    <AppText className="flex-1 text-[15px] text-ink">{item.title}</AppText>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: Math.max(padX, 18),
+                  paddingBottom: Math.max(insets.bottom, 10),
+                  paddingTop: 8,
+                }}>
+                <SidebarCatAvatar size={54} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 22 }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="notifications" hitSlop={8}>
+                    <BellIcon />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="settings"
+                    hitSlop={8}
+                    onPress={() => closeMenu(() => router.push('/settings' as Href))}>
+                    <SettingsIcon />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
         </View>
 
-        <View className="mt-8 flex-1" style={{ paddingHorizontal: padX, maxWidth: 430, width: '100%', alignSelf: 'flex-start' }}>
-          <AppText className="mb-4 text-[13px] text-mute">{t.placeholderHint}</AppText>
-          <Row title={t.newChat} hint={t.comingSoon} onPress={() => router.replace('/')} />
-          <Row title={t.history} hint={t.comingSoon} />
-          <Row title={t.settings} hint={t.comingSoon} />
-          <Row
-            title={t.language}
-            hint={lang === 'zh' ? '中文 / English' : 'English / 中文'}
-            onPress={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-          />
-        </View>
-      </SafeAreaView>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.close}
+          onPress={() => closeMenu()}
+          style={{ flex: 1, overflow: 'hidden', opacity: scrimOpacity }}>
+          {Platform.OS === 'web' ? (
+            <>
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    backdropFilter: 'blur(8px)',
+                    WebkitBackdropFilter: 'blur(8px)',
+                  } as Record<string, string | number>,
+                ]}
+              />
+              <LinearGradient
+                colors={[...SCRIM_WHITE]}
+                locations={[...SCRIM_WHITE_LOCATIONS]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            </>
+          ) : (
+            <>
+              <MaskedView
+                style={StyleSheet.absoluteFill}
+                maskElement={
+                  <LinearGradient
+                    colors={[...SCRIM_BLUR_MASK]}
+                    locations={[...SCRIM_BLUR_MASK_LOCATIONS]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                }>
+                <BlurView intensity={18} tint="light" style={StyleSheet.absoluteFill} />
+              </MaskedView>
+              <LinearGradient
+                colors={[...SCRIM_WHITE]}
+                locations={[...SCRIM_WHITE_LOCATIONS]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            </>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
