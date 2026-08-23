@@ -7,6 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import Svg, { Path } from 'react-native-svg';
 
 import { ScalePress } from '@/components/AppHeader';
+import { formatApiError } from '@/lib/errors';
 import { AppText } from '@/lib/fonts';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
@@ -256,8 +257,8 @@ export function Composer({
       const { uploadImage } = await import('@/lib/api');
       const uploaded = await uploadImage(asset.uri, asset.mimeType ?? 'image/jpeg');
       setPendingAttachments([uploaded.id]);
-    } catch {
-      Alert.alert(t.connectionError);
+    } catch (err) {
+      Alert.alert(t.connectionError, formatApiError(err));
       setPreviewUri(null);
       setPendingAttachments([]);
     }

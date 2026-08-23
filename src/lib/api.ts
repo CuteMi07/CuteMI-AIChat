@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 
 import { getApiBaseUrl } from '@/lib/config';
 import { getDeviceId } from '@/lib/device';
+import { formatApiError } from '@/lib/errors';
 import { postChatStream, type SearchSource, type SSEHandlers } from '@/lib/sse';
 
 export type Me = {
@@ -149,7 +150,8 @@ export async function uploadImage(uri: string, mime = 'image/jpeg'): Promise<{ i
     body: form,
   });
   if (!res.ok) {
-    throw new Error(await res.text());
+    const text = await res.text();
+    throw new Error(text || `HTTP ${res.status}`);
   }
   return res.json();
 }
@@ -162,25 +164,34 @@ export async function streamChat(
   const baseURL = await getApiBaseUrl();
   const deviceId = await getDeviceId();
 
-  await postChatStream(
-    baseURL,
-    deviceId,
-    {
-      session_id: options?.sessionId,
-      message,
-      attachments: options?.attachments,
-      options: { web_search: options?.webSearch },
-    },
-    {
-      onMeta: (data) => {
-        handlers.onSession?.(data.session_id);
-        handlers.onMeta?.(data);
+  try {
+    await postChatStream(
+      baseURL,
+      deviceId,
+      {
+        session_id: options?.sessionId,
+        message,
+        attachments: options?.attachments,
+        options: { web_search: options?.webSearch },
       },
-      onStatus: handlers.onStatus,
-      onSources: handlers.onSources,
-      onDelta: handlers.onDelta,
-      onDone: handlers.onDone,
-      onError: handlers.onError,
-    },
-  );
+      {
+        onMeta: (data) => {
+          handlers.onSession?.(data.session_id);
+          handlers.onMeta?.(data);
+        },
+        onStatus: handlers.onStatus,
+        onSources: handlers.onSources,
+        onDelta: handlers.onDelta,
+        onDone: handlers.onDone,
+        onError: handlers.onError,
+      },
+    );
+  } catch (err) {
+    const msg = formatApiError(err);
+    if (handlers.onError) {
+      handlers.onError(msg);
+    } else {
+      throw err;
+    }
+  }
 }

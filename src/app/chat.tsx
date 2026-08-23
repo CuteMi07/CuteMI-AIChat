@@ -22,6 +22,7 @@ import {
   type SendOptions,
 } from '@/lib/api';
 import type { SearchSource } from '@/lib/sse';
+import { formatApiError } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
 
@@ -187,11 +188,12 @@ export default function ChatScreen() {
             },
             onError: (message) => {
               const image = inferImage(text);
+              const detail = formatApiError(message);
               setMessages((prev) =>
                 settleReply(prev, pendingId, {
                   id: pendingId,
                   role: 'agent',
-                  text: message?.trim() ? message : t.connectionError,
+                  text: detail,
                   contentType: 'text',
                   image,
                   createdAt: Date.now(),
@@ -203,12 +205,12 @@ export default function ChatScreen() {
           },
           { sessionId: sid ?? sessionId, ...options },
         );
-      } catch {
+      } catch (err) {
         setMessages((prev) =>
           settleReply(prev, pendingId, {
             id: pendingId,
             role: 'agent',
-            text: t.connectionError,
+            text: formatApiError(err),
             contentType: 'text',
             createdAt: Date.now(),
             pending: false,
@@ -217,7 +219,7 @@ export default function ChatScreen() {
         );
       }
     },
-    [router, sessionId, t.connectionError],
+    [router, sessionId],
   );
 
   useEffect(() => {

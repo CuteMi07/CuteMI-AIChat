@@ -53,7 +53,13 @@ function parseSSEBlock(block: string, handlers: SSEHandlers) {
         handlers.onDone?.(data);
         break;
       case 'error':
-        handlers.onError?.(data?.error ?? raw);
+        const errText =
+          typeof data?.error === 'string'
+            ? data.error
+            : typeof data === 'string'
+              ? data
+              : JSON.stringify(data);
+        handlers.onError?.(errText || raw);
         break;
       default:
         break;
@@ -69,19 +75,24 @@ export async function postChatStream(
   body: ChatStreamBody,
   handlers: SSEHandlers,
 ): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/v1/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-      'X-Device-ID': deviceId,
-    },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'X-Device-ID': deviceId,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw err;
+  }
 
   if (!res.ok) {
     const text = await res.text();
-    handlers.onError?.(text || `HTTP ${res.status}`);
+    handlers.onError?.(text || `HTTP ${res.status} ${res.statusText}`.trim());
     return;
   }
 

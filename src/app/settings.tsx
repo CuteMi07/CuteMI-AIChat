@@ -8,6 +8,7 @@ import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { SidebarBackdrop } from '@/components/SidebarBackdrop';
 import { deleteCoreMemory, listCoreMemory, type CoreMemoryItem } from '@/lib/api';
 import { defaultApiBaseUrl, getApiBaseUrl, normalizeApiUrl, setApiBaseUrl } from '@/lib/config';
+import { formatApiError } from '@/lib/errors';
 import { AppText } from '@/lib/fonts';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
@@ -128,8 +129,8 @@ export default function SettingsScreen() {
       const res = await fetch(`${base}/health`, { method: 'GET' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       Alert.alert(t.connectionOk, base);
-    } catch {
-      Alert.alert(t.connectionError, `${base}\n\n${t.httpHint}`);
+    } catch (err) {
+      Alert.alert(t.connectionError, `${formatApiError(err)}\n\n${t.httpHint}`);
     }
   };
 
