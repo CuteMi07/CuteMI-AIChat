@@ -121,6 +121,17 @@ export default function SettingsScreen() {
     await setApiBaseUrl(url);
   };
 
+  const testConnection = async () => {
+    const base = (apiUrl.trim() || defaultApiBaseUrl()).replace(/\/$/, '');
+    try {
+      const res = await fetch(`${base}/health`, { method: 'GET' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      Alert.alert(t.connectionOk, base);
+    } catch {
+      Alert.alert(t.connectionError, base);
+    }
+  };
+
   const removeMemory = async (id: string) => {
     await deleteCoreMemory(id);
     setMemories((prev) => prev.filter((m) => m.id !== id));
@@ -172,10 +183,16 @@ export default function SettingsScreen() {
                 label={t.apiUrl}
                 value={apiUrl}
                 open={apiUrlOpen}
-                placeholder="http://localhost:8003"
+                placeholder="http://47.103.79.144:8003"
                 onToggle={() => setApiUrlOpen((v) => !v)}
                 onChange={saveUrl}
               />
+              <View style={{ height: 1, backgroundColor: 'rgba(0,0,0,0.06)', marginHorizontal: 18 }} />
+              <Pressable
+                onPress={testConnection}
+                style={{ paddingVertical: 14, paddingHorizontal: 22 }}>
+                <AppText className="text-[16px] font-medium text-ink">{t.testConnection}</AppText>
+              </Pressable>
               <View style={{ height: 1, backgroundColor: 'rgba(0,0,0,0.06)', marginHorizontal: 18 }} />
               <Pressable
                 onPress={() => Alert.alert(t.savedHint, apiUrl)}

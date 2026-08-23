@@ -185,13 +185,13 @@ export default function ChatScreen() {
                 });
               });
             },
-            onError: () => {
+            onError: (message) => {
               const image = inferImage(text);
               setMessages((prev) =>
                 settleReply(prev, pendingId, {
                   id: pendingId,
                   role: 'agent',
-                  text: t.connectionError,
+                  text: message?.trim() ? message : t.connectionError,
                   contentType: 'text',
                   image,
                   createdAt: Date.now(),

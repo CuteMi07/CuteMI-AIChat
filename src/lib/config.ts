@@ -4,7 +4,7 @@ const KEY = 'cutemi_api_url';
 
 const DEFAULT =
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) ||
-  'http://localhost:8003';
+  'http://47.103.79.144:8003';
 
 export async function getApiBaseUrl(): Promise<string> {
   const saved = await AsyncStorage.getItem(KEY);
