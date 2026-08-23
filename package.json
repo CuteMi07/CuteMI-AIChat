@@ -5,7 +5,7 @@
   "dependencies": {
     "@expo/ui": "~57.0.11",
     "@gsap/react": "^2.1.2",
-    "@react-native-async-storage/async-storage": "^3.1.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
@@ -54,8 +54,8 @@
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "ios:run": "expo run:ios",
     "android:run": "expo run:android",
     "web": "expo start --web",
