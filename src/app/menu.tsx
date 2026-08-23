@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,6 +28,7 @@ import {
 import { SidebarBackdrop } from '@/components/SidebarBackdrop';
 import { AppText } from '@/lib/fonts';
 import { fetchHistory, searchHistory, type HistoryItem } from '@/lib/history';
+import { onSessionsChanged } from '@/lib/session-events';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
 
@@ -122,11 +123,21 @@ export default function MenuScreen() {
   const panelW = Math.round(width * 0.8);
   const filtered = useMemo(() => searchHistory(history, query), [history, query]);
 
-  useEffect(() => {
+  const loadHistory = useCallback(() => {
     fetchHistory()
       .then(setHistory)
       .catch(() => setHistory([]));
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHistory();
+    }, [loadHistory]),
+  );
+
+  useEffect(() => {
+    return onSessionsChanged(loadHistory);
+  }, [loadHistory]);
 
   useEffect(() => {
     slideOffset.current.x = -width;
@@ -290,6 +301,14 @@ export default function MenuScreen() {
                     marginVertical: 18,
                   }}
                 />
+
+                <AppText className="text-[13px] font-semibold text-mute mb-2 px-3">
+                  {t.history}
+                </AppText>
+
+                {filtered.length === 0 ? (
+                  <AppText className="text-[14px] text-mute px-3 py-2">{t.historyEmpty}</AppText>
+                ) : null}
 
                 {filtered.map((item) => (
                   <Pressable

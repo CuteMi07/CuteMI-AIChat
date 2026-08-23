@@ -25,6 +25,7 @@ import type { SearchSource } from '@/lib/sse';
 import { formatApiError } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
+import { notifySessionsChanged } from '@/lib/session-events';
 
 function readParam(v?: string | string[]) {
   const raw = Array.isArray(v) ? v[0] : v;
@@ -84,6 +85,7 @@ export default function ChatScreen() {
   const initialSessionId = readParam(sessionParam);
 
   const [sessionId, setSessionId] = useState(initialSessionId);
+  const [sessionTitle, setSessionTitle] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(Boolean(initialSessionId));
   const bootedRef = useRef<string | null>(null);
@@ -128,10 +130,12 @@ export default function ChatScreen() {
         await streamChat(
           text,
           {
-            onSession: (id) => {
-              setSessionId(id);
+            onMeta: (data) => {
+              if (data.session_title) setSessionTitle(data.session_title);
+              setSessionId(data.session_id);
+              notifySessionsChanged();
               if (!sid && !sessionId) {
-                router.setParams({ sessionId: id, q: undefined });
+                router.setParams({ sessionId: data.session_id, q: undefined });
               }
             },
             onStatus: (data) => {
@@ -150,8 +154,6 @@ export default function ChatScreen() {
             },
             onDelta: (data) => {
               setMessages((prev) => {
-                const acc =
-                  prev.find((m) => m.id === pendingId)?.text ?? '' + data.content;
                 const base = prev.find((m) => m.id === pendingId)?.text ?? '';
                 return settleReply(prev, pendingId, {
                   id: pendingId,
@@ -170,6 +172,7 @@ export default function ChatScreen() {
             onDone: (data) => {
               const finalSources = data.sources ?? sources;
               setSessionId(data.session_id);
+              notifySessionsChanged();
               setMessages((prev) => {
                 const base = prev.find((m) => m.id === pendingId);
                 return settleReply(prev, pendingId, {
@@ -178,7 +181,7 @@ export default function ChatScreen() {
                   text: base?.text ?? '',
                   contentType: 'markdown',
                   createdAt: Date.now(),
-                  stream: true,
+                  stream: false,
                   pending: false,
                   enter: false,
                   image: inferImage(text),
@@ -230,6 +233,7 @@ export default function ChatScreen() {
       .then((data) => {
         if (cancelled) return;
         setSessionId(data.session.id);
+        setSessionTitle(data.session.title);
         setMessages(
           data.messages.map((m) =>
             toChatMessage({
@@ -274,7 +278,11 @@ export default function ChatScreen() {
         <KeyboardAvoidingView
           className="flex-1"
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <AppHeader title={t.chatTitle} left="back" showAvatar={false} />
+          <AppHeader
+            title={sessionTitle.trim() || t.chatTitle}
+            left="back"
+            showAvatar={false}
+          />
           <ScrollView
             ref={scroll}
             className="flex-1"
@@ -285,8 +293,8 @@ export default function ChatScreen() {
               alignItems: 'center',
             }}
             onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
-            {!loading && uniqueMessages(messages).map((m, index) => (
-              <ChatBubble key={`${m.id}-${index}`} message={m} />
+            {!loading && uniqueMessages(messages).map((m) => (
+              <ChatBubble key={m.id} message={m} />
             ))}
           </ScrollView>
           <View style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>

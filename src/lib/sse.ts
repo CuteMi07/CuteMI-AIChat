@@ -1,5 +1,5 @@
 export type SSEHandlers = {
-  onMeta?: (data: { session_id: string; user_message_id?: string }) => void;
+  onMeta?: (data: { session_id: string; user_message_id?: string; session_title?: string }) => void;
   onStatus?: (data: { phase: string }) => void;
   onSources?: (data: { sources: SearchSource[] }) => void;
   onDelta?: (data: { content: string }) => void;

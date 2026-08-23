@@ -80,6 +80,7 @@ func (s *Service) Run(ctx context.Context, req Request, send SSESender) (*Result
 	if err := send("meta", map[string]string{
 		"session_id":      sessionID,
 		"user_message_id": userMsg.ID,
+		"session_title":   s.sessionTitle(req.UserID, sessionID),
 	}); err != nil {
 		return nil, err
 	}
@@ -167,6 +168,14 @@ func (s *Service) Run(ctx context.Context, req Request, send SSESender) (*Result
 		AssistantID: assistant.ID,
 		Sources:     sources,
 	}, nil
+}
+
+func (s *Service) sessionTitle(userID, sessionID string) string {
+	sess, err := s.store.GetSession(userID, sessionID)
+	if err != nil || sess == nil {
+		return "New chat"
+	}
+	return sess.Title
 }
 
 func (s *Service) resolveAttachments(userID string, ids []string) (string, []string, error) {
