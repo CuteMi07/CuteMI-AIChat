@@ -13,6 +13,7 @@
     "expo": "~57.0.14",
     "expo-asset": "~57.0.13",
     "expo-blur": "~57.0.2",
+    "expo-build-properties": "~57.0.13",
     "expo-constants": "~57.0.12",
     "expo-device": "~57.0.1",
     "expo-font": "~57.0.1",
@@ -55,6 +56,8 @@
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
+    "ios:run": "expo run:ios",
+    "android:run": "expo run:android",
     "web": "expo start --web",
     "lint": "expo lint",
     "backend": "cd backend && go run ./cmd/server"

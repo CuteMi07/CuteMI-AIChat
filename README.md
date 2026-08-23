@@ -56,15 +56,19 @@ npm install
 npx expo start
 ```
 
-Press `w` for web or `i` for iOS Simulator.
+Press `w` for web. For **iOS with HTTP backend** (not HTTPS), do **not** use Expo Go — build a dev client:
+
+```bash
+npm run ios:run
+```
+
+Expo Go ignores your app's ATS (HTTP) settings. `expo run:ios` installs a native build with `NSAllowsArbitraryLoads`.
 
 Set backend URL in **Settings → 后端地址**, or via `.env`:
 
 ```bash
-EXPO_PUBLIC_API_URL=http://localhost:8003
+EXPO_PUBLIC_API_URL=http://47.103.79.144:8003
 ```
-
-On a physical device, use your LAN IP (e.g. `http://192.168.x.x:8003`).
 
 ## API (Phase 1)
 
