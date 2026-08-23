@@ -28,8 +28,15 @@ const en = {
   close: 'Close',
   back: 'Back',
   searchHistory: 'Search history',
-  apiUrl: 'API URL',
+  apiUrl: 'Backend URL',
   apiKey: 'API Key',
+  apiKeyHint: 'LLM keys live on the server (.env). Client only stores backend URL.',
+  savedHint: 'Backend URL saved',
+  connectionError: 'Could not reach the backend. Check Settings → Backend URL.',
+  webSearch: 'Web search',
+  describeImage: 'What is in this image?',
+  coreMemory: 'Core memory',
+  deleteMemory: 'Delete',
 };
 
 const zh: typeof en = {
@@ -57,8 +64,15 @@ const zh: typeof en = {
   close: '关闭',
   back: '返回',
   searchHistory: '搜索历史对话',
-  apiUrl: '填写API地址',
-  apiKey: '填写API密钥',
+  apiUrl: '后端地址',
+  apiKey: 'API 密钥',
+  apiKeyHint: '大模型密钥保存在服务端 .env，客户端只配置后端地址。',
+  savedHint: '后端地址已保存',
+  connectionError: '无法连接后端，请在设置中检查后端地址。',
+  webSearch: '联网搜索',
+  describeImage: '请描述这张图片',
+  coreMemory: '核心记忆',
+  deleteMemory: '删除',
 };
 
 const dict = { en, zh };

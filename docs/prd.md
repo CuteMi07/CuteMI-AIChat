@@ -1,20 +1,28 @@
-# CuteMI AI Chat PRD v0.2
+# CuteMI AI Chat — PRD + status
 
-## 目标
-按设计稿还原 AI Agent 手机 App：首页、对话、侧栏占位。第一版 Axios 走 Mock，生图用仓库内猫窝图。
+## Phase 1 ✅
+SQLite, SSE chat, sessions, Markdown UI, sidebar history.
 
-## 已锁定
-- Expo + TypeScript + Expo Router
-- NativeWind 2 风格配置 + Tailwind CSS 3
-- Axios Mock；GSAP 首页 Robot 呼吸
-- 侧栏为独立一页（左滑进入），含语言切换占位
-- 中英双语；iOS 用 SF Pro / PingFang SC（系统苹果字体）
-- 设计基准 390 宽，padding / 字号 / Robot 尺寸随屏宽缩放
+## Phase 2 ✅
+- **Core memory** — user profile facts (`core_memory`), view/delete in Settings
+- **Short-term** — sliding window + LLM session summary (`session_summaries`)
+- **Long-term** — conversation chunks + embedding search (`memory_chunks`)
+- Context assembly: core + recalled memories + summary + recent turns
 
-## 屏
-1. `index` 首页 AI Agent
-2. `chat` 对话（无入参展示稿上示例；从首页发送则先出用户气泡再 Mock 回复）
-3. `menu` 侧栏占位：新对话 / 历史 / 设置 / 语言
+## Phase 3 ✅
+- **Intent router** — chat / recall / search / vision / remember
+- **Web search** — Tavily API (mock when no key)
+- **Image upload** — `POST /api/v1/uploads`, vision via multimodal LLM
+- **Composer** — camera picker, web search toggle, source links in bubbles
 
-## 不做（本期）
-真实模型 API、登录支付、语音识别、相册上传。
+## Phase 4 (planned)
+Docker deploy, iOS polish, production hardening.
+
+## Env (server)
+
+```bash
+LLM_API_KEY=
+TAVILY_API_KEY=
+PUBLIC_BASE_URL=http://localhost:8003
+EMBEDDING_MODEL=text-embedding-3-small
+```

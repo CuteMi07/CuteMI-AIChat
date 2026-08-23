@@ -12,9 +12,10 @@ type Props = {
   variant?: 'bubble' | 'stage';
   width?: number;
   height?: number;
+  phase?: 'thinking' | 'searching' | 'generating';
 };
 
-export function GeneratingWait({ variant = 'bubble', width = 168, height = 92 }: Props) {
+export function GeneratingWait({ variant = 'bubble', width = 168, height = 92, phase }: Props) {
   const [dots, setDots] = useState([
     { s: 0.72, y: 0 },
     { s: 0.72, y: 0 },

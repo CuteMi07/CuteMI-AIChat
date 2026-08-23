@@ -1,5 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,13 +12,23 @@ import { AppHeader } from '@/components/AppHeader';
 import { ChatBubble } from '@/components/ChatBubble';
 import { Composer } from '@/components/Composer';
 import { GradientBackdrop } from '@/components/GradientBackdrop';
-import { inferImage, nextMessageId, postMessage, type ChatMessage } from '@/lib/api';
+import {
+  inferImage,
+  nextMessageId,
+  getSession,
+  streamChat,
+  toChatMessage,
+  type ChatMessage,
+  type SendOptions,
+} from '@/lib/api';
+import type { SearchSource } from '@/lib/sse';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
 
-function readPrompt(q?: string | string[]) {
-  const raw = Array.isArray(q) ? q[0] : q;
+function readParam(v?: string | string[]) {
+  const raw = Array.isArray(v) ? v[0] : v;
   const text = (raw ?? '').trim();
+  if (!text) return '';
   try {
     return decodeURIComponent(text);
   } catch {
@@ -42,120 +52,217 @@ function settleReply(prev: ChatMessage[], pendingId: string, next: ChatMessage) 
   return uniqueMessages([...prev, next]);
 }
 
+function parseMeta(raw: unknown): { sources?: SearchSource[] } {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as { sources?: SearchSource[] };
+    } catch {
+      return {};
+    }
+  }
+  if (typeof raw === 'object') return raw as { sources?: SearchSource[] };
+  return {};
+}
+
 function wait(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 export default function ChatScreen() {
+  const router = useRouter();
   const { t } = useI18n();
-  const { q } = useLocalSearchParams<{ q?: string | string[] }>();
+  const { q, sessionId: sessionParam } = useLocalSearchParams<{
+    q?: string | string[];
+    sessionId?: string | string[];
+  }>();
   const { insets } = useAppLayout();
   const scroll = useRef<ScrollView>(null);
-  const prompt = useMemo(() => readPrompt(q), [q]);
 
-  const demo = useMemo<ChatMessage[]>(() => {
-    const now = Date.now();
-    return [
-      { id: 'demo-u1', role: 'user', text: t.demoUser1, createdAt: now - 120000 },
-      { id: 'demo-a1', role: 'agent', text: t.generated, image: 'sleeping', createdAt: now - 90000 },
-      { id: 'demo-u2', role: 'user', text: t.demoUser2, createdAt: now - 60000 },
-      { id: 'demo-a2', role: 'agent', text: t.generated, image: 'poster', createdAt: now - 30000 },
-    ];
-  }, [t]);
+  const prompt = readParam(q);
+  const initialSessionId = readParam(sessionParam);
 
-  const [messages, setMessages] = useState<ChatMessage[]>(prompt ? [] : demo);
+  const [sessionId, setSessionId] = useState(initialSessionId);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(Boolean(initialSessionId));
+  const bootedRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!prompt) {
-      setMessages(demo);
-      return;
-    }
+  const runStream = useCallback(
+    async (text: string, sid?: string, options?: SendOptions) => {
+      const userId = nextMessageId('u');
+      const pendingId = nextMessageId('pending');
+      let sources: SearchSource[] = [];
 
-    const userId = nextMessageId('u');
-    const pendingId = nextMessageId('pending');
-    setMessages([{ id: userId, role: 'user', text: prompt, createdAt: Date.now(), enter: true }]);
-
-    let cancelled = false;
-    const pendingTimer = setTimeout(() => {
-      if (cancelled) return;
       setMessages((prev) =>
         uniqueMessages([
           ...prev,
-          { id: pendingId, role: 'agent', text: '', pending: true, enter: true, createdAt: Date.now() },
+          {
+            id: userId,
+            role: 'user',
+            text,
+            createdAt: Date.now(),
+            enter: true,
+            imageUri: options?.imageUri,
+          },
         ]),
       );
-    }, 420);
 
-    postMessage(prompt)
-      .then((reply) => {
+      await wait(320);
+      setMessages((prev) =>
+        uniqueMessages([
+          ...prev,
+          {
+            id: pendingId,
+            role: 'agent',
+            text: '',
+            pending: true,
+            enter: true,
+            createdAt: Date.now(),
+            phase: 'thinking',
+          },
+        ]),
+      );
+
+      try {
+        await streamChat(
+          text,
+          {
+            onSession: (id) => {
+              setSessionId(id);
+              if (!sid && !sessionId) {
+                router.setParams({ sessionId: id, q: undefined });
+              }
+            },
+            onStatus: (data) => {
+              const phase =
+                data.phase === 'searching'
+                  ? 'searching'
+                  : data.phase === 'thinking'
+                    ? 'thinking'
+                    : 'generating';
+              setMessages((prev) =>
+                prev.map((m) => (m.id === pendingId ? { ...m, phase } : m)),
+              );
+            },
+            onSources: (data) => {
+              sources = data.sources ?? [];
+            },
+            onDelta: (data) => {
+              setMessages((prev) => {
+                const acc =
+                  prev.find((m) => m.id === pendingId)?.text ?? '' + data.content;
+                const base = prev.find((m) => m.id === pendingId)?.text ?? '';
+                return settleReply(prev, pendingId, {
+                  id: pendingId,
+                  role: 'agent',
+                  text: base + data.content,
+                  contentType: 'markdown',
+                  createdAt: Date.now(),
+                  stream: true,
+                  pending: false,
+                  enter: false,
+                  image: inferImage(text),
+                  sources,
+                });
+              });
+            },
+            onDone: (data) => {
+              const finalSources = data.sources ?? sources;
+              setSessionId(data.session_id);
+              setMessages((prev) => {
+                const base = prev.find((m) => m.id === pendingId);
+                return settleReply(prev, pendingId, {
+                  id: data.message_id,
+                  role: 'agent',
+                  text: base?.text ?? '',
+                  contentType: 'markdown',
+                  createdAt: Date.now(),
+                  stream: true,
+                  pending: false,
+                  enter: false,
+                  image: inferImage(text),
+                  sources: finalSources,
+                });
+              });
+            },
+            onError: () => {
+              const image = inferImage(text);
+              setMessages((prev) =>
+                settleReply(prev, pendingId, {
+                  id: pendingId,
+                  role: 'agent',
+                  text: t.connectionError,
+                  contentType: 'text',
+                  image,
+                  createdAt: Date.now(),
+                  pending: false,
+                  enter: false,
+                }),
+              );
+            },
+          },
+          { sessionId: sid ?? sessionId, ...options },
+        );
+      } catch {
+        setMessages((prev) =>
+          settleReply(prev, pendingId, {
+            id: pendingId,
+            role: 'agent',
+            text: t.connectionError,
+            contentType: 'text',
+            createdAt: Date.now(),
+            pending: false,
+            enter: false,
+          }),
+        );
+      }
+    },
+    [router, sessionId, t.connectionError],
+  );
+
+  useEffect(() => {
+    if (!initialSessionId) return;
+    let cancelled = false;
+    setLoading(true);
+    getSession(initialSessionId)
+      .then((data) => {
         if (cancelled) return;
-        const image = reply.image ?? inferImage(prompt);
-        const next: ChatMessage = {
-          id: pendingId,
-          role: 'agent',
-          image,
-          text: image ? t.generated : t.genericReply,
-          createdAt: Date.now(),
-          stream: Boolean(image),
-          pending: false,
-          enter: false,
-        };
-        setMessages((prev) => settleReply(prev, pendingId, next));
+        setSessionId(data.session.id);
+        setMessages(
+          data.messages.map((m) =>
+            toChatMessage({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              contentType: m.contentType,
+              createdAt: m.createdAt,
+              metadata: parseMeta(m.metadata),
+            }),
+          ),
+        );
       })
       .catch(() => {
-        if (cancelled) return;
-        const image = inferImage(prompt);
-        const next: ChatMessage = {
-          id: pendingId,
-          role: 'agent',
-          text: image ? t.generated : t.genericReply,
-          image,
-          createdAt: Date.now(),
-          stream: Boolean(image),
-          pending: false,
-          enter: false,
-        };
-        setMessages((prev) => settleReply(prev, pendingId, next));
+        if (!cancelled) setMessages([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-
     return () => {
       cancelled = true;
-      clearTimeout(pendingTimer);
     };
-  }, [prompt, demo, t]);
+  }, [initialSessionId]);
 
-  const send = async (text: string) => {
-    const userId = nextMessageId('u');
-    const pendingId = nextMessageId('pending');
-    setMessages((prev) =>
-      uniqueMessages([...prev, { id: userId, role: 'user', text, createdAt: Date.now(), enter: true }]),
-    );
-    await wait(420);
-    setMessages((prev) =>
-      uniqueMessages([
-        ...prev,
-        { id: pendingId, role: 'agent', text: '', pending: true, enter: true, createdAt: Date.now() },
-      ]),
-    );
-    const finish = (image: ChatMessage['image']) => {
-      const next: ChatMessage = {
-        id: pendingId,
-        role: 'agent',
-        text: image ? t.generated : t.genericReply,
-        image,
-        createdAt: Date.now(),
-        stream: Boolean(image),
-        pending: false,
-        enter: false,
-      };
-      setMessages((prev) => settleReply(prev, pendingId, next));
-    };
-    try {
-      const reply = await postMessage(text);
-      finish(reply.image ?? inferImage(text));
-    } catch {
-      finish(inferImage(text));
-    }
+  useEffect(() => {
+    if (!prompt || initialSessionId) return;
+    const key = `q:${prompt}`;
+    if (bootedRef.current === key) return;
+    bootedRef.current = key;
+    setMessages([]);
+    runStream(prompt);
+  }, [prompt, initialSessionId, runStream]);
+
+  const send = async (text: string, options?: SendOptions) => {
+    await runStream(text, sessionId, options);
   };
 
   return (
@@ -176,7 +283,7 @@ export default function ChatScreen() {
               alignItems: 'center',
             }}
             onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
-            {uniqueMessages(messages).map((m, index) => (
+            {!loading && uniqueMessages(messages).map((m, index) => (
               <ChatBubble key={`${m.id}-${index}`} message={m} />
             ))}
           </ScrollView>

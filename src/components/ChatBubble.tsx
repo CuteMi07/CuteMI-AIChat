@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { BubbleEnter } from '@/components/BubbleEnter';
+import { ChatSources } from '@/components/ChatSources';
 import { GeneratingWait } from '@/components/GeneratingWait';
+import { MarkdownStream } from '@/components/MarkdownStream';
 import { RobotMark } from '@/components/RobotMark';
 import { StreamText } from '@/components/StreamText';
 import { StreamingImage } from '@/components/StreamingImage';
@@ -39,6 +41,25 @@ function TimeLabel({
       }}>
       {formatChatTime(ts, lang)}
     </AppText>
+  );
+}
+
+function AgentText({ message, onDone }: { message: ChatMessage; onDone: () => void }) {
+  if (message.contentType === 'markdown') {
+    return (
+      <MarkdownStream
+        text={message.text}
+        active={Boolean(message.stream)}
+        onDone={onDone}
+      />
+    );
+  }
+  return (
+    <StreamText
+      text={message.text}
+      active={Boolean(message.stream)}
+      onDone={onDone}
+    />
   );
 }
 
@@ -79,6 +100,12 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
                 paddingVertical: 12,
               }}>
               <AppText style={{ fontSize: 15, lineHeight: 21, color: '#1A1A1A' }}>{message.text}</AppText>
+              {message.imageUri ? (
+                <Image
+                  source={{ uri: message.imageUri }}
+                  style={{ width: 120, height: 120, borderRadius: 12, marginTop: 8 }}
+                />
+              ) : null}
             </View>
             <UserAvatar size={avatar} />
           </View>
@@ -109,14 +136,10 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
               paddingVertical: 12,
             }}>
             {message.pending ? (
-              <GeneratingWait variant="bubble" />
+              <GeneratingWait variant="bubble" phase={message.phase} />
             ) : (
               <>
-                <StreamText
-                  text={message.text}
-                  active={Boolean(message.stream)}
-                  onDone={() => setTextReady(true)}
-                />
+                <AgentText message={message} onDone={() => setTextReady(true)} />
                 {textReady && message.image === 'sleeping' ? (
                   <StreamingImage
                     source={sleeping}
@@ -132,6 +155,9 @@ export function ChatBubble({ message }: { message: ChatMessage }) {
                     height={imageW}
                     stream={message.stream}
                   />
+                ) : null}
+                {textReady && message.sources?.length ? (
+                  <ChatSources sources={message.sources} />
                 ) : null}
               </>
             )}

@@ -2,7 +2,8 @@ import { useGSAP } from '@gsap/react';
 import { LinearGradient } from 'expo-linear-gradient';
 import gsap from 'gsap';
 import { type ReactNode, useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { Alert, Keyboard, Platform, Pressable, TextInput, View, type TextInput as TextInputType } from 'react-native';
+import { Alert, Image, Keyboard, Platform, Pressable, TextInput, View, type TextInput as TextInputType } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import Svg, { Path } from 'react-native-svg';
 
 import { ScalePress } from '@/components/AppHeader';
@@ -16,6 +17,8 @@ const SHELL_GRADIENT = ['#A2D8FF', '#FFAED4'] as const;
 const ACTION_PINK = '#FFD9D9';
 const SEND_RING = ['#CAE9FE', '#EFC1D7'] as const;
 
+type SendOptions = { attachments?: string[]; webSearch?: boolean; imageUri?: string };
+
 type Props = {
   variant: 'home' | 'chat';
   promptsLeft?: number;
@@ -23,15 +26,23 @@ type Props = {
   active?: boolean;
   onActiveChange?: (active: boolean) => void;
   dismissRef?: RefObject<(() => void) | null>;
-  onSend: (text: string) => void;
+  onSend: (text: string, options?: SendOptions) => void;
 };
 
-function ActionDot({ label, children }: { label: string; children: ReactNode }) {
+function ActionDot({
+  label,
+  children,
+  onPress,
+}: {
+  label: string;
+  children: ReactNode;
+  onPress?: () => void;
+}) {
   const { t } = useI18n();
   return (
     <Pressable
       accessibilityLabel={label}
-      onPress={() => Alert.alert(t.comingSoon, t.placeholderHint)}
+      onPress={onPress ?? (() => Alert.alert(t.comingSoon, t.placeholderHint))}
       style={{
         width: 40,
         height: 40,
@@ -145,6 +156,19 @@ function MicIcon() {
   );
 }
 
+function WebIcon({ active }: { active?: boolean }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 16 16" fill="none">
+      <Path
+        d="M8 14.5A6.5 6.5 0 1 0 8 1.5a6.5 6.5 0 0 0 0 13Z"
+        stroke={active ? '#7C5CFF' : '#1E1E1E'}
+        strokeWidth={1.4}
+      />
+      <Path d="M1.5 8h13M8 1.5c2 2.2 2 10.3 0 12.5M8 1.5c-2 2.2-2 10.3 0 12.5" stroke={active ? '#7C5CFF' : '#1E1E1E'} strokeWidth={1.2} />
+    </Svg>
+  );
+}
+
 function CheckIcon() {
   return (
     <Svg width={16} height={12} viewBox="303 76 22 22" fill="none">
@@ -211,12 +235,46 @@ export function Composer({
   const inputRef = useRef<TextInputType>(null);
   const [shellH, setShellH] = useState(220);
   const [chromeO, setChromeO] = useState(1);
+  const [webSearch, setWebSearch] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<string[]>([]);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+
+  const pickImage = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(t.comingSoon, 'Photo permission required');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets[0]) return;
+    const asset = result.assets[0];
+    setPreviewUri(asset.uri);
+    try {
+      const { uploadImage } = await import('@/lib/api');
+      const uploaded = await uploadImage(asset.uri, asset.mimeType ?? 'image/jpeg');
+      setPendingAttachments([uploaded.id]);
+    } catch {
+      Alert.alert(t.connectionError);
+      setPreviewUri(null);
+      setPendingAttachments([]);
+    }
+  };
 
   const submit = () => {
     const next = value.trim();
-    if (!next) return;
-    onSend(next);
+    if (!next && pendingAttachments.length === 0) return;
+    const text = next || t.describeImage;
+    onSend(text, {
+      attachments: pendingAttachments.length ? pendingAttachments : undefined,
+      webSearch,
+      imageUri: previewUri ?? undefined,
+    });
     setValue('');
+    setPendingAttachments([]);
+    setPreviewUri(null);
     inputRef.current?.blur();
     onActiveChange?.(false);
   };
@@ -428,6 +486,20 @@ export function Composer({
           paddingBottom: 12,
         }}>
         <View className="mb-3 flex-row items-center">
+          <Pressable
+            accessibilityLabel={t.webSearch}
+            onPress={() => setWebSearch((v) => !v)}
+            style={{
+              marginRight: 8,
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              backgroundColor: webSearch ? '#EDE4FF' : 'transparent',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            <WebIcon active={webSearch} />
+          </Pressable>
           <View className="mr-2">
             <SparkleIcon />
           </View>
@@ -445,12 +517,18 @@ export function Composer({
           />
         </View>
 
+        {previewUri ? (
+          <View style={{ marginBottom: 10 }}>
+            <Image source={{ uri: previewUri }} style={{ width: 72, height: 72, borderRadius: 12 }} />
+          </View>
+        ) : null}
+
         <View className="flex-row items-center justify-between">
           <View className="flex-row" style={{ gap: 10 }}>
             <ActionDot label="add">
               <PlusIcon />
             </ActionDot>
-            <ActionDot label="camera">
+            <ActionDot label="camera" onPress={pickImage}>
               <CameraIcon />
             </ActionDot>
             <ActionDot label="link">

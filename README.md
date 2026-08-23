@@ -1,93 +1,109 @@
 # CuteMI AI Chat
 
-A pastel AI chat demo for iPhone: home, conversation, and a sidebar. The first version talks to a **local mock**, not a live model. Images in chat are bundled sample assets (cat bed / poster).
+A pastel AI chat app for iPhone (and web): home, conversation, and sidebar. **Phase 1** connects a Go backend with SQLite, SSE streaming, session history, and Markdown replies.
 
-粉紫渐变的 AI 对话演示：首页、对话页、侧栏。当前版本走 **Mock 接口**，不接真实大模型，也不需要 API Key。
+粉紫渐变 AI 对话 App：首页、对话、侧栏。Phase 1 已接入 Go 后端 + SQLite，支持流式 Markdown 回复与真实会话历史。
 
 ![Expo](https://img.shields.io/badge/Expo-SDK%2057-000)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
 ![React Native](https://img.shields.io/badge/React%20Native-0.86-61DAFB)
+![Go](https://img.shields.io/badge/Go-1.22-00ADD8)
 
 ## Features
 
-- Home: glass menu button, robot mark, bilingual headline, nested composer (white rim + pastel gradient)
-- Chat: send from home → bubble enter animation → wait pulse → streamed reply text → progressive image reveal
-- Poster mock: “Love in Leisure – Cat Homes”
-- Sidebar: new chat / history / settings placeholders, language toggle (中文 / English)
-- Layout scales from a 390-wide baseline
+- Home: glass menu, robot hero, bilingual headline, nested composer
+- Chat: SSE stream → Markdown bubbles (headings, lists, quotes, code)
+- Sessions persist in SQLite; sidebar shows real history + search
+- Device ID header (`X-Device-ID`) — no login in Phase 1
+- Mock LLM on server when `LLM_API_KEY` is unset (still streams Markdown)
+- Optional bundled cat images when keywords match (demo polish)
 
 ## Stack
 
 | Layer | Choice |
 | --- | --- |
-| Runtime | Expo SDK 57, TypeScript |
-| Routing | Expo Router |
+| App | Expo SDK 57, TypeScript, Expo Router |
 | Style | NativeWind 4 + Tailwind CSS 3 |
-| Motion | GSAP + `@gsap/react` |
-| HTTP | Axios with an in-app mock adapter |
-
-No backend, no auth, no payment. `src/lib/api.ts` intercepts requests to `https://mock.myagent.app` and never leaves the device.
+| Motion | GSAP |
+| API client | Axios + fetch SSE |
+| Backend | Go, chi, SQLite (`modernc.org/sqlite`) |
+| LLM | OpenAI-compatible streaming API |
 
 ## Requirements
 
 - Node.js 20+
+- Go 1.22+ (for backend)
 - npm
-- For iOS look: Xcode + Simulator (`npm run ios`)
-- Web preview: any modern browser (`npm run web`)
+- Xcode + Simulator for native iOS (`npm run ios`)
 
-## Setup
+## Quick start
+
+### 1. Backend
 
 ```bash
-git clone https://github.com/CuteMi07/CuteMI-AIChat.git
-cd CuteMI-AIChat
-npm install
+cd backend
+cp .env.example .env   # optional: LLM_API_KEY=sk-...
+go run ./cmd/server
 ```
 
-Start Metro:
+Listens on **http://localhost:8003** by default.
+
+### 2. Frontend
 
 ```bash
+cp .env.example .env
+npm install
 npx expo start
 ```
 
-Then press `i` for iOS Simulator, `w` for web, or `a` for Android.
+Press `w` for web or `i` for iOS Simulator.
 
-Useful scripts:
+Set backend URL in **Settings → 后端地址**, or via `.env`:
 
 ```bash
-npm run web    # web
-npm run ios    # iOS simulator
-npm run android
+EXPO_PUBLIC_API_URL=http://localhost:8003
 ```
 
-On a phone on the same Wi-Fi, open the LAN URL Expo prints (for web, typically `http://<your-lan-ip>:<port>`).
+On a physical device, use your LAN IP (e.g. `http://192.168.x.x:8003`).
 
-## Try it
+## API (Phase 1)
 
-1. On Home, type **帮我生成猫咪睡觉的图片** (or the English equivalent) and tap ✓.
-2. Chat opens, your bubble eases in, then a wait animation, then streamed copy, then the sleeping-cat image.
-3. Send **帮我做成一张海报** to get the Cat Homes poster mock.
-4. Back returns to Home. Menu is the glass button top-left.
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Health check |
+| `GET` | `/api/v1/me` | User info (`X-Device-ID` required) |
+| `GET` | `/api/v1/sessions` | List sessions |
+| `POST` | `/api/v1/sessions` | Create session |
+| `GET` | `/api/v1/sessions/:id` | Session + messages |
+| `DELETE` | `/api/v1/sessions/:id` | Archive session |
+| `POST` | `/api/v1/chat/completions` | Chat (SSE) |
 
 ## Project layout
 
 ```
-src/app/           # routes: index, chat, menu
-src/components/    # bubbles, composer, GSAP wait / stream
-src/lib/           # mock API, i18n, layout, fonts
-assets/images/     # mock photos (no secrets)
-docs/prd.md        # product notes
+backend/           # Go API server
+src/app/           # Expo Router screens
+src/components/    # UI + MarkdownStream
+src/lib/           # api, sse, device, config
+docs/prd.md        # PRD + roadmap
 ```
 
 ## Security
 
-This repo is safe to publish as a demo:
+- **Never** put LLM API keys in the Expo app
+- Keys live in `backend/.env` (gitignored)
+- Client only stores backend base URL locally
 
-- No `.env`, API keys, tokens, or certificates
-- Chat replies are mocked in `src/lib/api.ts`
-- Do not add real model keys to the client. If you later connect an API, keep secrets on a server and use `.env` locally (already gitignored)
+## Deploy backend (Docker)
 
-Avatar and cat photos in `assets/` / `src/assets/` are **demo art** for the UI, not production identity data.
+```bash
+cp .env.example .env
+# edit PUBLIC_BASE_URL=http://YOUR_HOST:8003 and API keys
+docker compose up -d --build
+```
+
+Health: `curl http://YOUR_HOST:8003/health`
 
 ## License
 
-Demo code in this repository is intended for the CuteMI project. The Expo starter files remain under the [MIT License](./LICENSE) from Expo.
+Demo code for the CuteMI project. Expo starter files remain under [MIT](./LICENSE).

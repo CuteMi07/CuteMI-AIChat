@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +27,7 @@ import {
 } from '@/components/MenuIcons';
 import { SidebarBackdrop } from '@/components/SidebarBackdrop';
 import { AppText } from '@/lib/fonts';
-import { searchHistory } from '@/lib/history';
+import { fetchHistory, searchHistory, type HistoryItem } from '@/lib/history';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
 
@@ -49,7 +49,7 @@ function MenuRow({
 }: {
   label: string;
   active?: boolean;
-  icon: React.ReactNode;
+  icon: ReactNode;
   onPress: () => void;
 }) {
   return (
@@ -115,11 +115,18 @@ export default function MenuScreen() {
   const [active, setActive] = useState<MenuKey>('myAgent');
   const [slideX, setSlideX] = useState(0);
   const [scrimOpacity, setScrimOpacity] = useState(0);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const closingRef = useRef(false);
   const slideOffset = useRef({ x: 0, o: 0 });
 
   const panelW = Math.round(width * 0.8);
-  const history = useMemo(() => searchHistory(query), [query]);
+  const filtered = useMemo(() => searchHistory(history, query), [history, query]);
+
+  useEffect(() => {
+    fetchHistory()
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  }, []);
 
   useEffect(() => {
     slideOffset.current.x = -width;
@@ -226,7 +233,7 @@ export default function MenuScreen() {
 
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => closeMenu(() => router.push('/settings' as Href))}
+                    onPress={() => closeMenu(() => router.replace('/'))}
                     style={{
                       width: 52,
                       height: 52,
@@ -284,11 +291,13 @@ export default function MenuScreen() {
                   }}
                 />
 
-                {history.map((item) => (
+                {filtered.map((item) => (
                   <Pressable
                     key={item.id}
                     onPress={() =>
-                      closeMenu(() => router.replace(`/chat?q=${encodeURIComponent(item.query)}`))
+                      closeMenu(() =>
+                        router.replace(`/chat?sessionId=${encodeURIComponent(item.id)}`),
+                      )
                     }
                     style={{
                       flexDirection: 'row',
@@ -329,7 +338,7 @@ export default function MenuScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="settings"
                     hitSlop={8}
-                    onPress={() => closeMenu(() => router.push('/settings' as Href))}>
+                    onPress={() => closeMenu(() => router.push('/settings'))}>
                     <SettingsIcon />
                   </Pressable>
                 </View>

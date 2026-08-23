@@ -1,11 +1,13 @@
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
-import { Image, Pressable, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassCircleButton } from '@/components/GlassCircleButton';
 import { SidebarBackdrop } from '@/components/SidebarBackdrop';
+import { deleteCoreMemory, listCoreMemory, type CoreMemoryItem } from '@/lib/api';
+import { defaultApiBaseUrl, getApiBaseUrl, setApiBaseUrl } from '@/lib/config';
 import { AppText } from '@/lib/fonts';
 import { useI18n } from '@/lib/i18n';
 import { useAppLayout } from '@/lib/layout';
@@ -102,10 +104,27 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const { padX, headerBtn } = useAppLayout();
-  const [apiUrlOpen, setApiUrlOpen] = useState(false);
-  const [apiKeyOpen, setApiKeyOpen] = useState(false);
-  const [apiUrl, setApiUrl] = useState('');
-  const [apiKey, setApiKey] = useState('');
+  const [apiUrlOpen, setApiUrlOpen] = useState(true);
+  const [memoryOpen, setMemoryOpen] = useState(true);
+  const [apiUrl, setApiUrlState] = useState(defaultApiBaseUrl());
+  const [memories, setMemories] = useState<CoreMemoryItem[]>([]);
+
+  useEffect(() => {
+    getApiBaseUrl().then(setApiUrlState).catch(() => undefined);
+    listCoreMemory()
+      .then(setMemories)
+      .catch(() => setMemories([]));
+  }, []);
+
+  const saveUrl = async (url: string) => {
+    setApiUrlState(url);
+    await setApiBaseUrl(url);
+  };
+
+  const removeMemory = async (id: string) => {
+    await deleteCoreMemory(id);
+    setMemories((prev) => prev.filter((m) => m.id !== id));
+  };
 
   return (
     <View className="flex-1">
@@ -133,40 +152,85 @@ export default function SettingsScreen() {
           <View style={{ width: headerBtn }} />
         </View>
 
-        <View className="items-center" style={{ marginTop: 28, marginBottom: 30 }}>
-          <SettingsAvatar size={118} />
-        </View>
-
-        <View style={{ paddingHorizontal: padX }}>
-          <View
-            style={{
-              borderRadius: 28,
-              backgroundColor: '#FFFFFF',
-              overflow: 'hidden',
-              shadowColor: '#C9A8D8',
-              shadowOpacity: 0.18,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 6 },
-            }}>
-            <ApiRow
-              label={t.apiUrl}
-              value={apiUrl}
-              open={apiUrlOpen}
-              placeholder="https://api.example.com"
-              onToggle={() => setApiUrlOpen((v) => !v)}
-              onChange={setApiUrl}
-            />
-            <View style={{ height: 1, backgroundColor: 'rgba(0,0,0,0.06)', marginHorizontal: 18 }} />
-            <ApiRow
-              label={t.apiKey}
-              value={apiKey}
-              open={apiKeyOpen}
-              placeholder="sk-..."
-              onToggle={() => setApiKeyOpen((v) => !v)}
-              onChange={setApiKey}
-            />
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+          <View className="items-center" style={{ marginTop: 28, marginBottom: 30 }}>
+            <SettingsAvatar size={118} />
           </View>
-        </View>
+
+          <View style={{ paddingHorizontal: padX, gap: 16 }}>
+            <View
+              style={{
+                borderRadius: 28,
+                backgroundColor: '#FFFFFF',
+                overflow: 'hidden',
+                shadowColor: '#C9A8D8',
+                shadowOpacity: 0.18,
+                shadowRadius: 16,
+                shadowOffset: { width: 0, height: 6 },
+              }}>
+              <ApiRow
+                label={t.apiUrl}
+                value={apiUrl}
+                open={apiUrlOpen}
+                placeholder="http://localhost:8003"
+                onToggle={() => setApiUrlOpen((v) => !v)}
+                onChange={saveUrl}
+              />
+              <View style={{ height: 1, backgroundColor: 'rgba(0,0,0,0.06)', marginHorizontal: 18 }} />
+              <Pressable
+                onPress={() => Alert.alert(t.savedHint, apiUrl)}
+                style={{ paddingVertical: 18, paddingHorizontal: 22 }}>
+                <AppText className="text-[14px] text-mute">{t.apiKeyHint}</AppText>
+              </Pressable>
+            </View>
+
+            <View
+              style={{
+                borderRadius: 28,
+                backgroundColor: '#FFFFFF',
+                overflow: 'hidden',
+                paddingBottom: 8,
+                shadowColor: '#C9A8D8',
+                shadowOpacity: 0.12,
+                shadowRadius: 12,
+                shadowOffset: { width: 0, height: 4 },
+              }}>
+              <Pressable
+                onPress={() => setMemoryOpen((v) => !v)}
+                style={{
+                  paddingVertical: 18,
+                  paddingHorizontal: 22,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                }}>
+                <AppText className="text-[16px] font-medium text-ink">{t.coreMemory}</AppText>
+                <AppText className="text-[20px] text-mute">{memoryOpen ? '⌃' : '›'}</AppText>
+              </Pressable>
+              {memoryOpen ? (
+                <View style={{ paddingHorizontal: 22, paddingBottom: 12, gap: 10 }}>
+                  {memories.length === 0 ? (
+                    <AppText className="text-[14px] text-mute">—</AppText>
+                  ) : (
+                    memories.map((m) => (
+                      <View
+                        key={m.id}
+                        style={{
+                          borderRadius: 14,
+                          backgroundColor: '#F7F7F8',
+                          padding: 12,
+                        }}>
+                        <AppText className="text-[14px] text-ink">{m.content}</AppText>
+                        <Pressable onPress={() => removeMemory(m.id)} style={{ marginTop: 8 }}>
+                          <AppText className="text-[13px] text-[#7C5CFF]">{t.deleteMemory}</AppText>
+                        </Pressable>
+                      </View>
+                    ))
+                  )}
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </View>
   );

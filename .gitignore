@@ -55,3 +55,8 @@ example
 # generated native folders
 /ios
 /android
+
+# backend runtime data
+backend/data/
+backend/uploads/
+backend/bin/
