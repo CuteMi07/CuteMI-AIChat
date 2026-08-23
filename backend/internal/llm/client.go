@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/CuteMi07/CuteMI-AIChat/backend/internal/httpclient"
 )
 
 type ContentPart struct {
@@ -41,7 +43,7 @@ func New(baseURL, apiKey, model, embeddingModel string) *Client {
 		apiKey:         apiKey,
 		model:          model,
 		embeddingModel: embeddingModel,
-		http:           &http.Client{Timeout: 120 * time.Second},
+		http:           httpclient.New(120 * time.Second),
 	}
 }
 

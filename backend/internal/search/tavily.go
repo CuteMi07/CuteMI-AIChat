@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CuteMi07/CuteMI-AIChat/backend/internal/httpclient"
 	"github.com/CuteMi07/CuteMI-AIChat/backend/internal/model"
 )
 
@@ -19,7 +20,7 @@ type Client struct {
 }
 
 func New(apiKey string) *Client {
-	return &Client{apiKey: apiKey, http: &http.Client{Timeout: 30 * time.Second}}
+	return &Client{apiKey: apiKey, http: httpclient.New(30 * time.Second)}
 }
 
 func (c *Client) Enabled() bool {
